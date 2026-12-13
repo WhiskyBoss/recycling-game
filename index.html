@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回收污染大作戰｜Recycling Game</title>
+<style>
+:root{--bg:#101820;--card:#1a2632;--card2:#223242;--ink:#edf4f8;--mut:#a7bccb;--acc:#5fd08a;--warn:#f2c14e;--bad:#f08a6b;--line:#2e4356}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:1.55rem;margin:.2em 0 .1em}.sub{color:var(--mut);margin:.2em 0 14px;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.hud{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.95rem}.hud b{color:var(--acc);font-size:1.15rem}
+.timebar{height:12px;background:#0a1118;border-radius:6px;overflow:hidden;margin:8px 0}.timebar div{height:100%;background:var(--acc);transition:width .2s}
+.item{text-align:center;padding:10px}.item .icon{font-size:4rem;line-height:1.15}.item .name{font-size:1.5rem;font-weight:800}
+.next{color:var(--mut);font-size:.9rem;text-align:center}
+.bins{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.bin{background:var(--card2);border:2px solid var(--line);color:var(--ink);border-radius:12px;padding:10px 8px;cursor:pointer;text-align:center;font-size:.95rem}
+.bin:hover{border-color:var(--acc)}.bin:disabled{opacity:.45;cursor:default}
+.bin .bicon{font-size:1.7rem;display:block}.bin .key{color:var(--mut);font-size:.75rem}
+.cbar{height:8px;background:#0a1118;border-radius:4px;overflow:hidden;margin:6px 0 3px}.cbar div{height:100%;background:var(--bad)}
+.binstat{font-size:.75rem;color:var(--mut)}
+button.act{background:var(--acc);color:#08130c;border:0;border-radius:9px;padding:10px 16px;font-weight:700;font-size:.95rem;cursor:pointer;margin:3px}
+button.ghost{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;cursor:pointer;margin:3px}
+button.ghost.on{border-color:var(--acc);color:var(--acc)}
+.feedback{min-height:3.2em;border-radius:10px;padding:10px 12px;background:#0d1620;border:1px solid var(--line)}
+.feedback.good{border-color:var(--acc)}.feedback.bad{border-color:var(--bad)}
+.log{max-height:220px;overflow:auto;font-size:.88rem}.log div{padding:5px 0;border-bottom:1px solid var(--line)}
+.note{font-size:.87rem;color:var(--mut)}footer{color:var(--mut);font-size:.83rem;border-top:1px solid var(--line);margin-top:22px;padding-top:14px}
+h2{font-size:1.12rem;margin:.2em 0 .5em}.stars{font-size:1.8rem;color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>♻️ 回收污染大作戰</h1>
+<p class="sub">限時把物品丟進正確的桶子。小心：丟錯不只是少拿分——錯誤物品會<b>污染整批回收物</b>，污染率越高，整批回收價值越低，超過 25% 整批被退回、價值歸零！</p>
+
+<div class="card">
+<h2>選擇關卡</h2>
+<div id="levels"></div>
+<p class="note" id="levelNote"></p>
+<button class="act" id="startBtn">▶ 開始遊戲</button>
+<button class="ghost" id="pauseBtn">⏸ 暫停</button>
+</div>
+
+<div class="card">
+<div class="hud">
+<span>⏱ 剩餘 <b id="hudTime">–</b> 秒</span>
+<span>🏆 分數（預估回收價值）<b id="hudScore">0</b></span>
+<span>🔥 連對 <b id="hudStreak">0</b></span>
+<span>🎯 正確率 <b id="hudAcc">–</b></span>
+<span>📦 進度 <b id="hudProg">0/0</b></span>
+</div>
+<div class="timebar"><div id="timeFill" style="width:100%"></div></div>
+<div class="item"><div class="icon" id="itemIcon">🗑️</div><div class="name" id="itemName">按「開始遊戲」</div></div>
+<p class="next" id="nextItem"></p>
+</div>
+
+<div class="card">
+<h2>丟進哪個桶？（點按或按鍵盤 1–7）</h2>
+<div class="bins" id="bins"></div>
+<p class="note">每桶下方紅條＝該批污染率。污染率 ≤5% 價值 100%、≤15% 剩 75%、≤25% 剩 40%、&gt;25% 整批退回價值 0。油膩食物、電池等「重污染」物品丟錯，污染權重特別高。</p>
+</div>
+
+<div class="card">
+<h2>即時回饋</h2>
+<div class="feedback" id="feedback">分類小知識會出現在這裡。</div>
+<div id="result"></div>
+<h2 style="margin-top:14px">本局紀錄</h2>
+<div class="log" id="log"></div>
+</div>
+
+<div class="card">
+<h2>為什麼污染這麼嚴重？</h2>
+<p class="note">回收廠以「批」為單位處理：紙類混入油污會讓整批紙漿報廢、廚餘混入塑膠會污染堆肥、電池混入一般垃圾可能在焚化或掩埋時漏出重金屬甚至起火。當一批回收物污染率太高，廠商會整批退回改送焚化——你正確分類的那幾件也一起白費。所以「不確定就丟一般垃圾」有時比「亂丟回收桶」更保護回收系統（但有害垃圾務必另外處理）。本遊戲價值分數為教學估計。</p>
+</div>
+
+<footer>
+<p><b>免責聲明</b>：本遊戲分類依台灣常見回收做法設計，各縣市、社區的回收規定與接受項目可能不同（例如紙容器、塑膠袋、保麗龍、廚餘種類），實際分類請以當地環保局與清潔隊公告為準。遊戲中的回收價值與污染率為教學估計，不代表真實回收價格或廠商標準。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- data ---------- */
+var BINS=[
+ {id:"plastic",name:"塑膠類",icon:"🧴"},
+ {id:"paper",name:"紙類",icon:"📰"},
+ {id:"metal",name:"金屬類",icon:"🥫"},
+ {id:"glass",name:"玻璃類",icon:"🍾"},
+ {id:"food",name:"廚餘",icon:"🍌"},
+ {id:"general",name:"一般垃圾",icon:"🗑️"},
+ {id:"hazardous",name:"有害垃圾",icon:"☣️"}
+];
+function binById(id){for(var i=0;i<BINS.length;i++)if(BINS[i].id===id)return BINS[i];return null;}
+/* value = recovered-value points when sorted correctly (teaching estimate).
+   contam = contamination weight if dropped in a WRONG bin (greasy/hazardous items spoil a batch far more). */
+var ITEMS=[
+ {id:"pet",name:"寶特瓶（沖洗後）",icon:"🧴",bin:"plastic",value:3,contam:2,tip:"沖洗、壓扁、瓶蓋可分開回收，回收品質最好。"},
+ {id:"shampoo",name:"洗髮精空瓶（洗淨）",icon:"🧴",bin:"plastic",value:3,contam:2,tip:"洗淨殘液再回收，殘留洗劑會污染整批塑膠。"},
+ {id:"yogurt",name:"優格杯（洗淨）",icon:"🥛",bin:"plastic",value:2,contam:3,tip:"沾著食物的塑膠容器是常見污染源，洗淨再丟。"},
+ {id:"bag",name:"乾淨塑膠袋",icon:"🛍️",bin:"plastic",value:1,contam:2,tricky:true,tip:"乾淨塑膠袋多數縣市可回收；沾油污的就改丟一般垃圾（依地方規定）。"},
+ {id:"bubble",name:"乾淨氣泡布",icon:"📦",bin:"plastic",value:1,contam:2,tricky:true,tip:"乾淨的氣泡布屬塑膠類；膠帶請先撕除。"},
+ {id:"news",name:"報紙",icon:"📰",bin:"paper",value:2,contam:1,tip:"保持乾燥，濕紙幾乎無法回收。"},
+ {id:"cardboard",name:"紙箱（壓扁）",icon:"📦",bin:"paper",value:3,contam:1,tip:"壓扁、撕除膠帶與標籤，回收價值最高。"},
+ {id:"magazine",name:"雜誌",icon:"📖",bin:"paper",value:2,contam:1,tip:"銅版紙雜誌可回收，塑膠封套要先拆掉。"},
+ {id:"milkcarton",name:"牛奶紙盒（沖洗壓扁）",icon:"🥛",bin:"paper",value:2,contam:3,tricky:true,tip:"紙容器（內層塑膠膜）與一般紙類分開處理較佳，本遊戲歸紙類；沖洗壓扁再丟。"},
+ {id:"alucan",name:"鋁罐",icon:"🥫",bin:"metal",value:4,contam:2,tip:"鋁回收價值高且可無限次回收，沖洗壓扁更好。"},
+ {id:"tincan",name:"鐵罐（罐頭）",icon:"🥫",bin:"metal",value:3,contam:3,tip:"倒空沖洗，殘留食物會污染整批金屬並招蟲。"},
+ {id:"glassbottle",name:"玻璃瓶",icon:"🍾",bin:"glass",value:3,contam:3,tip:"玻璃可無限回收；破裂玻璃請包好標示，避免傷人。"},
+ {id:"jamjar",name:"果醬玻璃罐（洗淨）",icon:"🫙",bin:"glass",value:3,contam:3,tip:"洗淨、瓶蓋（金屬）分開丟金屬類。"},
+ {id:"banana",name:"香蕉皮",icon:"🍌",bin:"food",value:1,contam:4,tip:"果皮屬廚餘可堆肥；丟進紙類會油污整批紙漿。"},
+ {id:"rice",name:"剩飯",icon:"🍚",bin:"food",value:1,contam:5,tip:"剩飯是廚餘；混入回收桶是重污染。"},
+ {id:"fishbone",name:"魚骨頭",icon:"🐟",bin:"food",value:1,contam:5,tip:"魚骨屬廚餘（部分縣市歸一般垃圾，依地方規定）。"},
+ {id:"coffee",name:"咖啡渣",icon:"☕",bin:"food",value:1,contam:4,tip:"咖啡渣可堆肥，屬廚餘；濾紙一起丟一般垃圾或廚餘依地方規定。"},
+ {id:"pizzabox",name:"沾滿油的披薩盒",icon:"🍕",bin:"general",value:2,contam:6,tricky:true,tip:"油污紙盒無法回收，丟紙類會污染整批紙漿——改丟一般垃圾，乾淨的盒蓋可撕下回收。"},
+ {id:"tissue",name:"用過的衛生紙",icon:"🧻",bin:"general",value:1,contam:4,tip:"衛生紙纖維太短且已污染，屬一般垃圾。"},
+ {id:"ceramic",name:"破陶瓷碗",icon:"🍵",bin:"general",value:1,contam:4,tricky:true,tip:"陶瓷不是玻璃，熔點不同，混入玻璃會毀掉整批——包好丟一般垃圾。"},
+ {id:"mask",name:"用過的口罩",icon:"😷",bin:"general",value:1,contam:3,tip:"口罩屬一般垃圾，勿丟回收桶。"},
+ {id:"cigarette",name:"煙蒂",icon:"🚬",bin:"general",value:1,contam:4,tip:"煙蒂含塑膠濾嘴與毒物，屬一般垃圾，切勿亂丟水溝。"},
+ {id:"umbrella",name:"壞掉的雨傘",icon:"☂️",bin:"general",value:1,contam:3,tricky:true,tip:"雨傘是複合材質，拆解後金屬骨架可回收，整支丟屬一般垃圾（依地方規定）。"},
+ {id:"styrofoam",name:"沾食物的保麗龍盒",icon:"🍱",bin:"general",value:1,contam:3,tricky:true,tip:"沾油保麗龍多數縣市不回收，丟一般垃圾；乾淨保麗龍依地方規定。"},
+ {id:"battery",name:"廢電池",icon:"🔋",bin:"hazardous",value:4,contam:12,tip:"電池含重金屬，混入一般垃圾可能起火或漏液污染土壤，務必回收至指定點。"},
+ {id:"tube",name:"日光燈管",icon:"💡",bin:"hazardous",value:4,contam:10,tip:"燈管含汞蒸氣，破裂會釋放，完整交給回收點。"},
+ {id:"medicine",name:"過期藥品",icon:"💊",bin:"hazardous",value:3,contam:8,tricky:true,tip:"藥品勿沖馬桶或丟一般垃圾，應送回藥局或醫療院所回收。"},
+ {id:"paint",name:"油漆罐（剩餘油漆）",icon:"🎨",bin:"hazardous",value:3,contam:9,tip:"殘餘油漆屬有害廢棄物，勿倒入排水溝。"}
+];
+function itemById(id){for(var i=0;i<ITEMS.length;i++)if(ITEMS[i].id===id)return ITEMS[i];return null;}
+var LEVELS=[
+ {level:1,name:"新手村",count:12,seconds:60,allowTricky:false},
+ {level:2,name:"社區回收日",count:16,seconds:60,allowTricky:true},
+ {level:3,name:"夜市收攤",count:20,seconds:55,allowTricky:true},
+ {level:4,name:"回收廠尖峰",count:24,seconds:50,allowTricky:true},
+ {level:5,name:"污染危機",count:30,seconds:45,allowTricky:true}
+];
+/* ---------- contamination model ---------- */
+var CORRECT_WEIGHT=2; /* each correctly sorted item adds this much clean batch mass */
+function recoveryFactor(rate){
+ if(rate<=0.05)return 1;
+ if(rate<=0.15)return 0.75;
+ if(rate<=0.25)return 0.4;
+ return 0; /* batch rejected */
+}
+function batchStats(batch){
+ var total=batch.cleanWeight+batch.contamWeight;
+ var rate=total>0?batch.contamWeight/total:0;
+ var factor=recoveryFactor(rate);
+ return {rate:rate,factor:factor,rejected:total>0&&factor===0,
+  recovered:batch.correctValue*factor};
+}
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function buildQueue(levelCfg,rng){
+ var pool=ITEMS.filter(function(it){return levelCfg.allowTricky||!it.tricky;});
+ var queue=[];
+ while(queue.length<levelCfg.count){
+  var copy=pool.slice();
+  for(var i=copy.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=copy[i];copy[i]=copy[j];copy[j]=t;}
+  queue=queue.concat(copy);
+ }
+ return queue.slice(0,levelCfg.count);
+}
+/* ---------- game state ---------- */
+var state=null;
+function newBatches(){
+ var b={};BINS.forEach(function(bin){b[bin.id]={correctCount:0,correctValue:0,cleanWeight:0,contamWeight:0,contamCount:0};});
+ return b;
+}
+function start(level,opts){
+ opts=opts||{};
+ var cfg=LEVELS[Math.max(0,Math.min(LEVELS.length-1,(level||1)-1))];
+ var rng=mulberry32(opts.seed!=null?opts.seed:Math.floor(Math.random()*1e9));
+ state={status:"playing",level:cfg.level,cfg:cfg,queue:buildQueue(cfg,rng),index:0,
+  timeLeft:cfg.seconds,correct:0,wrong:0,streak:0,bestStreak:0,bonus:0,penalty:0,
+  batches:newBatches(),log:[],timedOut:false};
+ state.maxValue=state.queue.reduce(function(s,it){return s+it.value;},0);
+ return state;
+}
+function currentItem(){return state&&state.index<state.queue.length?state.queue[state.index]:null;}
+function score(){
+ if(!state)return 0;
+ var recovered=0;
+ BINS.forEach(function(bin){recovered+=batchStats(state.batches[bin.id]).recovered;});
+ return Math.round(recovered)+state.bonus-state.penalty;
+}
+function accuracy(){
+ if(!state||state.correct+state.wrong===0)return null;
+ return state.correct/(state.correct+state.wrong);
+}
+function overallContamination(){
+ if(!state)return 0;
+ var clean=0,contam=0;
+ BINS.forEach(function(bin){clean+=state.batches[bin.id].cleanWeight;contam+=state.batches[bin.id].contamWeight;});
+ return clean+contam>0?contam/(clean+contam):0;
+}
+function sortCurrent(binId){
+ if(!state||state.status!=="playing")return null;
+ var item=currentItem();if(!item)return null;
+ if(!binById(binId))throw new Error("unknown bin: "+binId);
+ var batch=state.batches[binId];
+ var wasRejected=batchStats(batch).rejected;
+ var correct=item.bin===binId;
+ var bonusGain=0,penaltyGain=0;
+ if(correct){
+  batch.correctCount++;batch.correctValue+=item.value;batch.cleanWeight+=CORRECT_WEIGHT;
+  state.correct++;state.streak++;state.bestStreak=Math.max(state.bestStreak,state.streak);
+  if(state.streak>0&&state.streak%5===0){bonusGain=5;state.bonus+=5;}
+ }else{
+  batch.contamWeight+=item.contam;batch.contamCount++;
+  state.wrong++;state.streak=0;
+  if(item.bin==="hazardous"){penaltyGain=10;state.penalty+=10;}
+ }
+ var stats=batchStats(batch);
+ var newlyRejected=!wasRejected&&stats.rejected;
+ var result={item:item,chosenBin:binId,correctBin:item.bin,correct:correct,
+  feedback:(correct?"✅ 正確！":"❌ 丟錯了，應丟「"+binById(item.bin).name+"」。")+item.tip,
+  contaminationRate:stats.rate,recoveryFactor:stats.factor,
+  batchRejected:stats.rejected,newlyRejected:newlyRejected,
+  bonusGain:bonusGain,penaltyGain:penaltyGain,score:score()};
+ if(newlyRejected)result.feedback+=" ⚠️ 「"+binById(binId).name+"」整批污染率超過 25%，整批被退回，回收價值歸零！";
+ else if(!correct&&stats.factor<1)result.feedback+=" 「"+binById(binId).name+"」污染率升至 "+Math.round(stats.rate*100)+"%，該批價值只剩 "+Math.round(stats.factor*100)+"%。";
+ state.log.push(result);
+ state.index++;
+ if(state.index>=state.queue.length)finish(false);
+ result.finished=state.status==="finished";
+ return result;
+}
+function tick(seconds){
+ if(!state||state.status!=="playing")return state;
+ state.timeLeft-=seconds;
+ if(state.timeLeft<=0){state.timeLeft=0;finish(true);}
+ return state;
+}
+function pause(){if(state&&state.status==="playing")state.status="paused";return state;}
+function resume(){if(state&&state.status==="paused")state.status="playing";return state;}
+function finish(timedOut){
+ if(!state||state.status==="finished")return state;
+ state.status="finished";state.timedOut=!!timedOut;
+ var acc=accuracy()||0,contam=overallContamination();
+ var rejected=BINS.filter(function(b){return batchStats(state.batches[b.id]).rejected;}).length;
+ var sortedAll=state.index>=state.queue.length;
+ state.result={score:score(),accuracy:acc,contamination:contam,rejectedBatches:rejected,
+  timedOut:state.timedOut,sortedAll:sortedAll,
+  passed:sortedAll&&acc>=0.7&&rejected===0,
+  stars:(sortedAll&&acc>=0.9&&contam<=0.05&&rejected===0)?3
+       :(sortedAll&&acc>=0.8&&rejected===0)?2
+       :(sortedAll&&acc>=0.7&&rejected===0)?1:0};
+ return state;
+}
+
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var selectedLevel=1,timer=null;
+function renderLevels(){
+ $("levels").innerHTML=LEVELS.map(function(l){
+  return '<button class="ghost'+(l.level===selectedLevel?" on":"")+'" data-level="'+l.level+'">第 '+l.level+" 關・"+l.name+"</button>";}).join("");
+ Array.prototype.forEach.call(document.querySelectorAll("[data-level]"),function(b){
+  b.addEventListener("click",function(){selectedLevel=+b.getAttribute("data-level");renderLevels();});});
+ var cfg=LEVELS[selectedLevel-1];
+ $("levelNote").textContent="第 "+cfg.level+" 關「"+cfg.name+"」："+cfg.count+" 件物品、"+cfg.seconds+" 秒"+(cfg.allowTricky?"，含易混淆物品。":"，先從基本分類開始。")+"過關條件：全部丟完、正確率 ≥70%、沒有任何一批被退回。";
+}
+function renderBins(){
+ $("bins").innerHTML=BINS.map(function(bin,i){
+  var st=state?batchStats(state.batches[bin.id]):{rate:0,factor:1,rejected:false,recovered:0};
+  var bt=state?state.batches[bin.id]:{correctCount:0,contamCount:0};
+  return '<button class="bin" data-bin="'+bin.id+'"'+(!state||state.status!=="playing"?" disabled":"")+'>'
+   +'<span class="bicon">'+bin.icon+'</span>'+bin.name+' <span class="key">['+(i+1)+']</span>'
+   +'<div class="cbar"><div style="width:'+Math.min(100,st.rate*100)+'%"></div></div>'
+   +'<span class="binstat">'+(st.rejected?"🚫 整批退回！":"污染 "+Math.round(st.rate*100)+"%・價值 "+Math.round(st.factor*100)+"%")
+   +"<br>正確 "+bt.correctCount+" 件・污染 "+bt.contamCount+" 件・回收 "+st.recovered.toFixed(1)+" 分</span></button>";}).join("");
+ Array.prototype.forEach.call(document.querySelectorAll("[data-bin]"),function(b){
+  b.addEventListener("click",function(){doSort(b.getAttribute("data-bin"));});});
+}
+function render(){
+ var it=currentItem();
+ $("hudTime").textContent=state?Math.ceil(state.timeLeft):"–";
+ $("hudScore").textContent=score();
+ $("hudStreak").textContent=state?state.streak:0;
+ var acc=accuracy();
+ $("hudAcc").textContent=acc===null?"–":Math.round(acc*100)+"%";
+ $("hudProg").textContent=state?Math.min(state.index,state.queue.length)+"/"+state.queue.length:"0/0";
+ $("timeFill").style.width=state?(state.timeLeft/state.cfg.seconds*100)+"%":"100%";
+ $("timeFill").style.background=state&&state.timeLeft<=10?"var(--bad)":"var(--acc)";
+ if(state&&state.status==="finished"){
+  $("itemIcon").textContent=state.result.passed?"🎉":"🧹";
+  $("itemName").textContent=state.result.passed?"過關！":"本局結束";
+  $("nextItem").textContent="";
+ }else if(it){
+  $("itemIcon").textContent=it.icon;$("itemName").textContent=it.name;
+  var nx=state.queue[state.index+1];
+  $("nextItem").textContent=nx?"下一件："+nx.icon+" "+nx.name:"最後一件！";
+ }else{$("itemIcon").textContent="🗑️";$("itemName").textContent="按「開始遊戲」";$("nextItem").textContent="";}
+ $("pauseBtn").textContent=state&&state.status==="paused"?"▶ 繼續":"⏸ 暫停";
+ renderBins();
+}
+function renderResult(){
+ if(!state||state.status!=="finished"){$("result").innerHTML="";return;}
+ var r=state.result;
+ var rows=BINS.map(function(bin){
+  var bt=state.batches[bin.id],st=batchStats(bt);
+  return "<tr><td>"+bin.icon+" "+bin.name+"</td><td>"+bt.correctCount+"</td><td>"+bt.contamCount+"</td><td>"+Math.round(st.rate*100)+"%</td><td>"+(st.rejected?"整批退回":Math.round(st.factor*100)+"%")+"</td><td>"+st.recovered.toFixed(1)+"</td></tr>";}).join("");
+ $("result").innerHTML='<p class="stars">'+"★".repeat(r.stars)+"☆".repeat(3-r.stars)+"</p>"
+  +"<p>"+(r.timedOut?"⏰ 時間到！":"")+(r.passed?"🎉 過關！":"未過關（需全部丟完、正確率 ≥70%、無整批退回）。")
+  +" 最終分數 <b>"+r.score+"</b>（本局最高可回收價值 "+state.maxValue+"＋連對獎勵 "+state.bonus+"－有害誤丟罰分 "+state.penalty+"），正確率 "+Math.round(r.accuracy*100)+"%，整體污染率 "+Math.round(r.contamination*100)+"%，被退回批次 "+r.rejectedBatches+" 批。</p>"
+  +"<table><tr><th>桶子</th><th>正確</th><th>污染件</th><th>污染率</th><th>價值比例</th><th>回收分</th></tr>"+rows+"</table>";
+}
+function doSort(binId){
+ var r=sortCurrent(binId);if(!r)return;
+ var fb=$("feedback");
+ fb.textContent=r.feedback+(r.bonusGain?" 🔥 連對獎勵 +"+r.bonusGain+" 分！":"")+(r.penaltyGain?" ☣️ 有害垃圾誤丟罰 "+r.penaltyGain+" 分！":"");
+ fb.className="feedback "+(r.correct?"good":"bad");
+ $("log").innerHTML=state.log.slice().reverse().map(function(e){
+  return "<div>"+(e.correct?"✅":"❌")+" "+e.item.icon+" "+e.item.name+" → "+binById(e.chosenBin).name+(e.correct?"":"（應為 "+binById(e.correctBin).name+"）")+"</div>";}).join("");
+ if(state.status==="finished"){stopTimer();renderResult();}
+ render();
+}
+function stopTimer(){if(timer){clearInterval(timer);timer=null;}}
+function startGame(){
+ stopTimer();start(selectedLevel);
+ $("feedback").textContent="開始！把物品丟進正確的桶子，別讓任何一批污染率超過 25%。";
+ $("feedback").className="feedback";$("log").innerHTML="";$("result").innerHTML="";
+ timer=setInterval(function(){
+  if(state&&state.status==="playing"){tick(0.25);
+   if(state.status==="finished"){stopTimer();renderResult();
+    $("feedback").textContent="⏰ 時間到！未丟完的物品沒有回收價值。";$("feedback").className="feedback bad";}
+   render();}
+ },250);
+ render();
+}
+$("startBtn").addEventListener("click",startGame);
+$("pauseBtn").addEventListener("click",function(){
+ if(!state)return;
+ if(state.status==="playing")pause();else if(state.status==="paused")resume();
+ render();});
+document.addEventListener("keydown",function(e){
+ var n=parseInt(e.key,10);
+ if(n>=1&&n<=BINS.length)doSort(BINS[n-1].id);});
+renderLevels();render();
+window.__app={BINS:BINS,ITEMS:ITEMS,LEVELS:LEVELS,CORRECT_WEIGHT:CORRECT_WEIGHT,
+ binById:binById,itemById:itemById,recoveryFactor:recoveryFactor,batchStats:batchStats,
+ buildQueue:buildQueue,mulberry32:mulberry32,start:start,sortCurrent:sortCurrent,tick:tick,
+ pause:pause,resume:resume,finish:finish,score:score,accuracy:accuracy,
+ overallContamination:overallContamination,currentItem:currentItem,
+ getState:function(){return state;},startGame:startGame,render:render};
+</script>
+</body>
+</html>
